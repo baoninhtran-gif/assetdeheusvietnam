@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IT Asset Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: rgba(255,255,255,0.08);
+    --text: #e8eaf0;
+    --muted: #8b8fa8;
+    --accent: #4f8ef7;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a855f7;
+    --teal: #14b8a6;
+    --blue2: #3b82f6;
+    --font: 'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; min-height: 100vh; }
+
+  /* TOP NAV */
+  .topbar {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(15,17,23,0.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; height: 52px;
+  }
+  .topbar-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .topbar-meta { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 16px; }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 4px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{ opacity:1; } 50%{ opacity:.4; } }
+
+  /* NAV TABS */
+  .nav-tabs {
+    display: flex; gap: 2px; padding: 12px 20px 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg); overflow-x: auto; scrollbar-width: none;
+  }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab {
+    padding: 8px 16px; border-radius: 8px 8px 0 0; font-size: 13px; font-weight: 500;
+    cursor: pointer; color: var(--muted); border: none; background: transparent;
+    white-space: nowrap; transition: all .2s; border-bottom: 2px solid transparent;
+  }
+  .nav-tab:hover { color: var(--text); background: var(--surface); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface); }
+
+  /* PAGES */
+  .page { display: none; padding: 20px; }
+  .page.active { display: block; }
+
+  /* GRID */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .charts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .charts-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 768px) {
+    .charts-2, .charts-3 { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .topbar-meta .hide-mobile { display: none; }
+  }
+  @media (max-width: 480px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .page { padding: 12px; }
+  }
+
+  /* KPI CARDS */
+  .kpi {
+    background: var(--surface); border-radius: 12px; padding: 16px;
+    border: 1px solid var(--border); position: relative; overflow: hidden;
+  }
+  .kpi::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kpi-color, var(--accent)); }
+  .kpi-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+  .kpi-value { font-size: 28px; font-weight: 700; line-height: 1; color: var(--kpi-color, var(--text)); }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .kpi-badge { display: inline-block; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 20px; margin-top: 4px; }
+
+  /* CHART CARDS */
+  .card {
+    background: var(--surface); border-radius: 12px; padding: 18px;
+    border: 1px solid var(--border); margin-bottom: 0;
+  }
+  .card-full { grid-column: 1 / -1; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .card-sub { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* LEGEND */
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-sq { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  /* TABLE */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th { text-align: left; padding: 8px 12px; color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); }
+  .data-table td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04); color: var(--text); }
+  .data-table tr:hover td { background: rgba(255,255,255,0.03); }
+  .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border); }
+
+  /* STATUS BADGES */
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 20px; }
+  .badge-green { background: rgba(34,197,94,.15); color: #4ade80; }
+  .badge-red { background: rgba(239,68,68,.15); color: #f87171; }
+  .badge-amber { background: rgba(245,158,11,.15); color: #fbbf24; }
+  .badge-blue { background: rgba(79,142,247,.15); color: #7cb3ff; }
+  .badge-gray { background: rgba(139,143,168,.15); color: var(--muted); }
+
+  /* PROGRESS BAR */
+  .prog-bar { background: rgba(255,255,255,0.07); border-radius: 4px; height: 6px; overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 4px; }
+
+  /* SITE SELECTOR */
+  .filter-row { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .filter-row select, .filter-row input {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 12px; border-radius: 8px; font-size: 13px; outline: none;
+    cursor: pointer; min-width: 180px;
+  }
+  .filter-row select:focus, .filter-row input:focus { border-color: var(--accent); }
+  .filter-label { font-size: 12px; color: var(--muted); }
+
+  /* DONUT WRAPPER */
+  .donut-wrap { display: flex; align-items: center; gap: 16px; }
+  .donut-canvas-wrap { position: relative; width: 140px; height: 140px; flex-shrink: 0; }
+  .donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; }
+  .donut-center-num { font-size: 22px; font-weight: 700; line-height: 1; }
+  .donut-center-lbl { font-size: 10px; color: var(--muted); }
+  .donut-legend { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+  .donut-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+  .donut-key { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .donut-val { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* RISK ALERT */
+  .risk-box { background: rgba(239,68,68,.07); border: 1px solid rgba(239,68,68,.2); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .risk-title { font-size: 13px; font-weight: 600; color: #f87171; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .risk-list { font-size: 12px; color: var(--muted); line-height: 1.8; }
+
+  /* FOOTER */
+  .footer { text-align: center; padding: 24px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); margin-top: 8px; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* SEARCH HIGHLIGHT */
+  mark { background: rgba(79,142,247,.3); color: var(--text); border-radius: 2px; }
+
+  /* SECTION LABEL */
+  .section-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 10px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-brand">
+    <div class="brand-dot"></div>
+    IT Asset Dashboard
+  </div>
+  <div class="topbar-meta">
+    <span><span class="live-dot"></span>Live</span>
+    <span class="hide-mobile">1.953 thiết bị · All Sites</span>
+    <span class="hide-mobile" id="topbar-date"></span>
+  </div>
+</div>
+
+<!-- NAV TABS -->
+<div class="nav-tabs">
+  <button class="nav-tab active" onclick="switchPage('overview')">📊 Tổng quan</button>
+  <button class="nav-tab" onclick="switchPage('status')">🔄 Trạng thái</button>
+  <button class="nav-tab" onclick="switchPage('aging')">⏳ Aging & Bảo hành</button>
+  <button class="nav-tab" onclick="switchPage('os')">💻 OS & Hãng SX</button>
+  <button class="nav-tab" onclick="switchPage('sites')">📍 Theo Site</button>
+  <button class="nav-tab" onclick="switchPage('detail')">📋 Chi tiết Site</button>
+</div>
+
+<!-- PAGE: OVERVIEW -->
+<div class="page active" id="page-overview">
+
+  <!-- KPIs -->
+  <div class="kpi-grid">
+    <div class="kpi" style="--kpi-color:#4f8ef7">
+      <div class="kpi-label">Tổng thiết bị</div>
+      <div class="kpi-value">1.953</div>
+      <div class="kpi-sub">End-user Devices</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#22c55e">
+      <div class="kpi-label">Đang sử dụng</div>
+      <div class="kpi-value">1.346</div>
+      <div class="kpi-sub"><span class="kpi-badge badge-green">68.9%</span></div>
+    </div>
+    <div class="kpi" style="--kpi-color:#ef4444">
+      <div class="kpi-label">Lỗi thời / Hỏng</div>
+      <div class="kpi-value">556</div>
+      <div class="kpi-sub"><span class="kpi-badge badge-red">28.5%</span> tổng số</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#f59e0b">
+      <div class="kpi-label">Hết bảo hành</div>
+      <div class="kpi-value">928</div>
+      <div class="kpi-sub"><span class="kpi-badge badge-amber">47.6%</span> tổng số</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#a855f7">
+      <div class="kpi-label">Laptop</div>
+      <div class="kpi-value">1.256</div>
+      <div class="kpi-sub">64.3% tổng số</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#14b8a6">
+      <div class="kpi-label">Desktop</div>
+      <div class="kpi-value">605</div>
+      <div class="kpi-sub">31.0% tổng số</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#f97316">
+      <div class="kpi-label">Workstation</div>
+      <div class="kpi-value">90</div>
+      <div class="kpi-sub">4.6% tổng số</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#ef4444">
+      <div class="kpi-label">Tuổi &gt;3 năm</div>
+      <div class="kpi-value">1.031</div>
+      <div class="kpi-sub"><span class="kpi-badge badge-red">52.8%</span> cần đánh giá</div>
+    </div>
+  </div>
+
+  <!-- RISK ALERT -->
+  <div class="risk-box">
+    <div class="risk-title">⚠ Các điểm rủi ro cần lưu ý</div>
+    <div class="risk-list">
+      • <strong style="color:#fca5a5">928 thiết bị đã hết bảo hành</strong> — chiếm 47.6% tổng số, cần lên kế hoạch thay thế ưu tiên<br>
+      • <strong style="color:#fca5a5">1.031 thiết bị trên 3 năm tuổi</strong> — nguy cơ cao hỏng hóc, giảm hiệu suất làm việc<br>
+      • <strong style="color:#fca5a5">526 thiết bị Outdate</strong> — OS/phần cứng lỗi thời, cần nâng cấp hoặc thay mới<br>
+      • <strong style="color:#fca5a5">BH-DDN, PBH, DVL, DVL2</strong> — 100% thiết bị có trạng thái Outdate
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Loại thiết bị</div>
+      <div class="card-sub">Phân bổ theo category</div>
+      <div class="donut-wrap">
+        <div class="donut-canvas-wrap">
+          <canvas id="c_type_donut"></canvas>
+          <div class="donut-center"><div class="donut-center-num">1.953</div><div class="donut-center-lbl">tổng</div></div>
+        </div>
+        <div class="donut-legend">
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#a855f7"></div>Laptop</div><div class="donut-val">1.256</div></div>
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#14b8a6"></div>Desktop</div><div class="donut-val">605</div></div>
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#f97316"></div>Workstation</div><div class="donut-val">90</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Trạng thái tổng quan</div>
+      <div class="card-sub">Phân bổ theo status</div>
+      <div class="donut-wrap">
+        <div class="donut-canvas-wrap">
+          <canvas id="c_status_donut"></canvas>
+          <div class="donut-center"><div class="donut-center-num">69%</div><div class="donut-center-lbl">In Use</div></div>
+        </div>
+        <div class="donut-legend">
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#22c55e"></div>In Use</div><div class="donut-val">1.346</div></div>
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#ef4444"></div>Outdate</div><div class="donut-val">526</div></div>
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#f59e0b"></div>Broken</div><div class="donut-val">30</div></div>
+          <div class="donut-row"><div class="donut-key"><div class="legend-sq" style="background:#8b8fa8"></div>Khác</div><div class="donut-val">51</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP SITES -->
+  <div class="card">
+    <div class="card-title">Top 10 site theo số lượng thiết bị</div>
+    <div class="card-sub">Chỉ tính các site có dữ liệu đầy đủ</div>
+    <div class="chart-wrap" style="height:280px;"><canvas id="c_top_sites"></canvas></div>
+  </div>
+
+</div>
+
+<!-- PAGE: STATUS -->
+<div class="page" id="page-status">
+  <div class="kpi-grid">
+    <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">In Use</div><div class="kpi-value">1.346</div><div class="kpi-sub"><span class="kpi-badge badge-green">68.9%</span></div></div>
+    <div class="kpi" style="--kpi-color:#ef4444"><div class="kpi-label">Outdate</div><div class="kpi-value">526</div><div class="kpi-sub"><span class="kpi-badge badge-red">26.9%</span></div></div>
+    <div class="kpi" style="--kpi-color:#f59e0b"><div class="kpi-label">Broken</div><div class="kpi-value">30</div><div class="kpi-sub"><span class="kpi-badge badge-amber">1.5%</span></div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">Liquidated</div><div class="kpi-value">28</div><div class="kpi-sub"><span class="kpi-badge badge-gray">1.4%</span></div></div>
+    <div class="kpi" style="--kpi-color:#4f8ef7"><div class="kpi-label">In Stock</div><div class="kpi-value">11</div><div class="kpi-sub"><span class="kpi-badge badge-blue">0.6%</span></div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">Disposed</div><div class="kpi-value">7</div><div class="kpi-sub">0.4%</div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">In Maintenance</div><div class="kpi-value">2</div><div class="kpi-sub">0.1%</div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">IDLE</div><div class="kpi-value">1</div><div class="kpi-sub">0.1%</div></div>
+  </div>
+
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Status phân bổ toàn bộ</div>
+      <div class="card-sub">Tổng 1.953 thiết bị</div>
+      <div class="chart-wrap" style="height:240px;"><canvas id="c_status_bar"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Status theo loại thiết bị</div>
+      <div class="card-sub">Laptop / Desktop / Workstation</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-sq" style="background:#22c55e"></div>In Use</div>
+        <div class="legend-item"><div class="legend-sq" style="background:#ef4444"></div>Outdate</div>
+        <div class="legend-item"><div class="legend-sq" style="background:#8b8fa8"></div>Khác</div>
+      </div>
+      <div class="chart-wrap" style="height:200px;"><canvas id="c_cross_status"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Tỷ lệ In Use theo site (Top 12)</div>
+    <div class="card-sub">% thiết bị đang hoạt động / tổng site</div>
+    <div class="chart-wrap" style="height:320px;"><canvas id="c_inuse_rate"></canvas></div>
+  </div>
+</div>
+
+<!-- PAGE: AGING & WARRANTY -->
+<div class="page" id="page-aging">
+  <div class="kpi-grid">
+    <div class="kpi" style="--kpi-color:#ef4444"><div class="kpi-label">&gt;3 năm tuổi</div><div class="kpi-value">1.031</div><div class="kpi-sub"><span class="kpi-badge badge-red">52.8%</span></div></div>
+    <div class="kpi" style="--kpi-color:#f59e0b"><div class="kpi-label">2–3 năm</div><div class="kpi-value">178</div><div class="kpi-sub"><span class="kpi-badge badge-amber">9.1%</span></div></div>
+    <div class="kpi" style="--kpi-color:#4f8ef7"><div class="kpi-label">1–2 năm</div><div class="kpi-value">260</div><div class="kpi-sub"><span class="kpi-badge badge-blue">13.3%</span></div></div>
+    <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">&lt;1 năm</div><div class="kpi-value">132</div><div class="kpi-sub"><span class="kpi-badge badge-green">6.8%</span></div></div>
+    <div class="kpi" style="--kpi-color:#ef4444"><div class="kpi-label">Hết bảo hành</div><div class="kpi-value">928</div><div class="kpi-sub"><span class="kpi-badge badge-red">47.6%</span></div></div>
+    <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">Còn BH &gt;1 năm</div><div class="kpi-value">429</div><div class="kpi-sub"><span class="kpi-badge badge-green">22.0%</span></div></div>
+    <div class="kpi" style="--kpi-color:#f59e0b"><div class="kpi-label">BH 3–12 tháng</div><div class="kpi-value">103</div><div class="kpi-sub"><span class="kpi-badge badge-amber">5.3%</span></div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">Không rõ</div><div class="kpi-value">486</div><div class="kpi-sub">24.9%</div></div>
+  </div>
+
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Phân bổ tuổi thiết bị</div>
+      <div class="card-sub">Aging Group</div>
+      <div class="chart-wrap" style="height:220px;"><canvas id="c_aging_donut"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Tình trạng bảo hành</div>
+      <div class="card-sub">Warranty Group</div>
+      <div class="chart-wrap" style="height:220px;"><canvas id="c_warranty_donut"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">So sánh Aging vs Warranty</div>
+    <div class="card-sub">Biểu đồ ngang — số lượng theo nhóm</div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-sq" style="background:#4f8ef7"></div>Aging</div>
+      <div class="legend-item"><div class="legend-sq" style="background:#f59e0b"></div>Warranty</div>
+    </div>
+    <div class="chart-wrap" style="height:220px;"><canvas id="c_aging_warranty"></canvas></div>
+  </div>
+</div>
+
+<!-- PAGE: OS & MANUFACTURER -->
+<div class="page" id="page-os">
+  <div class="kpi-grid">
+    <div class="kpi" style="--kpi-color:#4f8ef7"><div class="kpi-label">Dell</div><div class="kpi-value">1.739</div><div class="kpi-sub"><span class="kpi-badge badge-blue">89.0%</span></div></div>
+    <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">HPE</div><div class="kpi-value">127</div><div class="kpi-sub"><span class="kpi-badge badge-green">6.5%</span></div></div>
+    <div class="kpi" style="--kpi-color:#a855f7"><div class="kpi-label">Microsoft</div><div class="kpi-value">25</div><div class="kpi-sub">1.3%</div></div>
+    <div class="kpi" style="--kpi-color:#14b8a6"><div class="kpi-label">Win 24H2</div><div class="kpi-value">893</div><div class="kpi-sub"><span class="kpi-badge badge-blue">45.7%</span></div></div>
+    <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">Win 25H2</div><div class="kpi-value">418</div><div class="kpi-sub"><span class="kpi-badge badge-green">21.4%</span></div></div>
+    <div class="kpi" style="--kpi-color:#f59e0b"><div class="kpi-label">Win 23H2</div><div class="kpi-value">320</div><div class="kpi-sub"><span class="kpi-badge badge-amber">16.4%</span></div></div>
+    <div class="kpi" style="--kpi-color:#ef4444"><div class="kpi-label">Win 22H2 &amp; cũ</div><div class="kpi-value">176</div><div class="kpi-sub"><span class="kpi-badge badge-red">Cần cập nhật</span></div></div>
+    <div class="kpi" style="--kpi-color:#8b8fa8"><div class="kpi-label">OS không rõ</div><div class="kpi-value">145</div><div class="kpi-sub">7.4%</div></div>
+  </div>
+
+  <div class="charts-2">
+    <div class="card">
+      <div class="card-title">Hãng sản xuất</div>
+      <div class="card-sub">Manufacturer distribution</div>
+      <div class="chart-wrap" style="height:220px;"><canvas id="c_mfr"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Phiên bản Windows</div>
+      <div class="card-sub">OS Version — chỉ tính Windows</div>
+      <div class="chart-wrap" style="height:220px;"><canvas id="c_os"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE: SITES OVERVIEW -->
+<div class="page" id="page-sites">
+  <div class="filter-row">
+    <span class="filter-label">Tìm site:</span>
+    <input type="text" id="site-search" placeholder="Nhập tên site..." oninput="renderSiteTable()" style="max-width:240px;">
+    <span class="filter-label">Sắp xếp:</span>
+    <select id="site-sort" onchange="renderSiteTable()">
+      <option value="total">Tổng số ↓</option>
+      <option value="inuse">Đang dùng ↓</option>
+      <option value="outdate">Lỗi thời ↓</option>
+      <option value="rate">Tỷ lệ In Use ↓</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Tất cả site — tổng hợp</div>
+    <div class="card-sub">Nhấn vào site để xem chi tiết</div>
+    <div class="tbl-wrap" style="margin-top:12px;">
+      <table class="data-table" id="site-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Site</th>
+            <th class="num">Tổng</th>
+            <th class="num">In Use</th>
+            <th class="num">Outdate</th>
+            <th class="num">Broken</th>
+            <th class="num">% Active</th>
+            <th>Tình trạng</th>
+          </tr>
+        </thead>
+        <tbody id="site-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE: SITE DETAIL -->
+<div class="page" id="page-detail">
+  <div class="filter-row">
+    <span class="filter-label">Chọn site:</span>
+    <select id="detail-select" onchange="renderDetail()"></select>
+  </div>
+
+  <div id="detail-content"></div>
+</div>
+
+<div class="footer">IT Asset Dashboard · Dữ liệu xuất từ Power BI · <span id="footer-date"></span></div>
+
+<script>
+const DATA = {
+  total: 1953,
+  status: {"In Use":1346,"Outdate":526,"Broken":30,"Liquidated":28,"In Stock":11,"Disposed":7,"In Maintenance":2,"Unknown":2,"IDLE":1},
+  type: {"Laptop":1256,"Desktop":605,"Workstation":90,"Unknown":2},
+  aging: {">3 years":1031,"Unknown":352,"1-2 years":260,"2-3 years":178,"<1 year":132},
+  warranty: {"Expired":928,"Unknown":486,">1 year":429,"3-6 months":54,"6-12 months":49,"<3 months":7},
+  manufacturer: {"Dell":1739,"HPE":127,"Unknown":39,"Microsoft":25,"Lenovo":15,"Vmware":5,"Others":3},
+  os_version: {"24H2":893,"25H2":418,"23H2":320,"22H2":149,"Unknown":145,"21H2":24,"Other":4},
+  location: {"VĨNH LONG 1":350,"ĐỒNG NAI":328,"CẦN THƠ 1":104,"HẬU GIANG":92,"HẢI PHÒNG 2":58,"NGHỆ AN":56,"HẢI PHÒNG 1":52,"VĨNH PHÚC":49,"GREEN CHICKEN":47,"VĨNH LONG 2":44,"BÌNH ĐÌNH 1":44,"BÌNH DƯƠNG":38,"BH-DDN":32,"BÌNH ĐỊNH 2":31,"PBH":28,"PREMIX":19,"VĨNH LONG 4":18,"PROCONCO BIÊN HÒA":18,"CẦN THƠ 2":17,"GENETICS DAK LAK 2":15,"DVL2":15,"GENETICS GIA LAI 1":14,"DVL":13,"RESEARCH AND DEVELOPMENT":10,"GENETICS DAK LAK 1":10,"DEPOT THÁI NGUYÊN - DHP":10,"GENETICS SƠN LA":7,"DEPOT TIỀN GIANG":7,"VN_DQN":6,"DBU":6,"Vĩnh Phúc":5,"PCCT":5,"GENETICS LONG AN":5,"DHP":5,"DGC":5,"DEPOT HÀ NAM":5,"GENETICS SÓC TRĂNG":4,"DEPOT HƯNG YÊN":4,"DEPOT BẾN TRE 2":4,"DEPOT BẾN TRE 1":4,"DEPOT BẠC LIÊU":4,"PCBD":3,"GENETICS XUÂN LỘC":3,"DNA":3,"DGST":3,"DEPOT THANH HÓA":3,"Sofic":2,"DSP":2,"DEPOT QUẢNG TRỊ":2,"DBD":2,"VL1":1,"PHP":1,"FARM DAK LAK":1,"DVL4":1,"DRD":1,"DGSL":1,"Dak Lak 2":1,"BẠC LIÊU":1},
+  location_detail: {"BH-DDN":{"total":32,"by_status":{"Outdate":32},"by_type":{"Laptop":23,"Desktop":8,"Workstation":1},"by_aging":{">3 years":32},"by_warranty":{"Unknown":32}},"BÌNH DƯƠNG":{"total":38,"by_status":{"In Use":27,"Outdate":10,"Liquidated":1},"by_type":{"Desktop":20,"Laptop":17,"Workstation":1},"by_aging":{">3 years":25,"1-2 years":10,"2-3 years":2,"<1 year":1},"by_warranty":{"Expired":25,">1 year":12,"6-12 months":1}},"BÌNH ĐÌNH 1":{"total":44,"by_status":{"In Use":39,"Outdate":4,"Broken":1},"by_type":{"Desktop":31,"Laptop":12,"Workstation":1},"by_aging":{">3 years":25,"1-2 years":8,"2-3 years":7,"Unknown":4},"by_warranty":{"Expired":25,">1 year":9,"3-6 months":5,"Unknown":4,"6-12 months":1}},"BÌNH ĐỊNH 2":{"total":31,"by_status":{"In Use":22,"Outdate":5,"Broken":2,"Disposed":1,"In Maintenance":1},"by_type":{"Desktop":23,"Laptop":8},"by_aging":{">3 years":26,"2-3 years":3,"<1 year":1,"Unknown":1},"by_warranty":{"Expired":26,">1 year":3,"6-12 months":1,"Unknown":1}},"CẦN THƠ 1":{"total":104,"by_status":{"In Use":86,"Outdate":13,"Disposed":3,"Broken":2},"by_type":{"Laptop":61,"Desktop":40,"Workstation":3},"by_aging":{">3 years":58,"Unknown":20,"1-2 years":16,"2-3 years":8,"<1 year":2},"by_warranty":{"Expired":58,">1 year":23,"Unknown":20,"6-12 months":2,"3-6 months":1}},"CẦN THƠ 2":{"total":17,"by_status":{"In Use":16,"Disposed":1},"by_type":{"Desktop":15,"Laptop":2},"by_aging":{">3 years":10,"Unknown":4,"1-2 years":2,"2-3 years":1},"by_warranty":{"Expired":10,"Unknown":4,">1 year":3}},"DEPOT BẠC LIÊU":{"total":4,"by_status":{"In Use":4},"by_type":{"Desktop":4},"by_aging":{">3 years":4},"by_warranty":{"Expired":4}},"DEPOT BẾN TRE 1":{"total":4,"by_status":{"In Use":4},"by_type":{"Desktop":4},"by_aging":{">3 years":3,"<1 year":1},"by_warranty":{"Expired":3,">1 year":1}},"DEPOT BẾN TRE 2":{"total":4,"by_status":{"In Use":3,"Outdate":1},"by_type":{"Desktop":4},"by_aging":{"1-2 years":3,">3 years":1},"by_warranty":{">1 year":3,"Expired":1}},"DEPOT HÀ NAM":{"total":5,"by_status":{"In Use":3,"Broken":1,"Outdate":1},"by_type":{"Desktop":5},"by_aging":{"<1 year":3,">3 years":1,"Unknown":1},"by_warranty":{">1 year":3,"Expired":1,"Unknown":1}},"DEPOT HƯNG YÊN":{"total":4,"by_status":{"In Use":4},"by_type":{"Desktop":4},"by_aging":{"Unknown":4},"by_warranty":{"Unknown":4}},"DEPOT QUẢNG TRỊ":{"total":2,"by_status":{"In Use":2},"by_type":{"Desktop":2},"by_aging":{"2-3 years":2},"by_warranty":{">1 year":2}},"DEPOT THANH HÓA":{"total":3,"by_status":{"In Use":3},"by_type":{"Desktop":3},"by_aging":{">3 years":3},"by_warranty":{"Expired":3}},"DEPOT THÁI NGUYÊN - DHP":{"total":10,"by_status":{"In Use":7,"Outdate":3},"by_type":{"Desktop":10},"by_aging":{"<1 year":3,">3 years":3,"1-2 years":2,"Unknown":2},"by_warranty":{">1 year":5,"Expired":3,"Unknown":2}},"DEPOT TIỀN GIANG":{"total":7,"by_status":{"In Use":6,"Outdate":1},"by_type":{"Desktop":7},"by_aging":{">3 years":4,"1-2 years":3},"by_warranty":{"Expired":4,">1 year":3}},"DGC":{"total":5,"by_status":{"Outdate":5},"by_type":{"Desktop":4,"Workstation":1},"by_aging":{">3 years":4,"<1 year":1},"by_warranty":{"Unknown":5}},"DVL":{"total":13,"by_status":{"Outdate":13},"by_type":{"Desktop":7,"Laptop":6},"by_aging":{">3 years":9,"1-2 years":4},"by_warranty":{"Unknown":13}},"DVL2":{"total":15,"by_status":{"Outdate":15},"by_type":{"Desktop":8,"Laptop":7},"by_aging":{">3 years":10,"1-2 years":5},"by_warranty":{"Unknown":15}},"GENETICS DAK LAK 1":{"total":10,"by_status":{"In Use":6,"Outdate":4},"by_type":{"Desktop":8,"Laptop":2},"by_aging":{"1-2 years":6,">3 years":3,"2-3 years":1},"by_warranty":{">1 year":6,"Expired":3,"6-12 months":1}},"GENETICS DAK LAK 2":{"total":15,"by_status":{"In Use":11,"Outdate":3,"Liquidated":1},"by_type":{"Laptop":10,"Desktop":5},"by_aging":{">3 years":7,"2-3 years":7,"1-2 years":1},"by_warranty":{"Expired":9,"3-6 months":3,">1 year":2,"6-12 months":1}},"GENETICS GIA LAI 1":{"total":14,"by_status":{"In Use":12,"Outdate":2},"by_type":{"Desktop":7,"Laptop":7},"by_aging":{"1-2 years":9,"Unknown":2,"<1 year":1,">3 years":1,"2-3 years":1},"by_warranty":{">1 year":11,"Unknown":2,"Expired":1}},"GENETICS LONG AN":{"total":5,"by_status":{"In Use":5},"by_type":{"Desktop":3,"Laptop":2},"by_aging":{"<1 year":3,">3 years":1,"Unknown":1},"by_warranty":{">1 year":3,"Expired":1,"Unknown":1}},"GENETICS SÓC TRĂNG":{"total":4,"by_status":{"In Use":4},"by_type":{"Laptop":3,"Desktop":1},"by_aging":{"1-2 years":2,"<1 year":1,">3 years":1},"by_warranty":{">1 year":3,"Expired":1}},"GENETICS SƠN LA":{"total":7,"by_status":{"Outdate":6,"In Use":1},"by_type":{"Desktop":6,"Workstation":1},"by_aging":{">3 years":4,"Unknown":2,"1-2 years":1},"by_warranty":{"Expired":4,"Unknown":2,">1 year":1}},"GENETICS XUÂN LỘC":{"total":3,"by_status":{"In Use":3},"by_type":{"Laptop":3},"by_aging":{"Unknown":2,"1-2 years":1},"by_warranty":{"Unknown":2,">1 year":1}},"GREEN CHICKEN":{"total":47,"by_status":{"In Use":36,"Outdate":11},"by_type":{"Desktop":21,"Laptop":21,"Workstation":5},"by_aging":{">3 years":31,"1-2 years":14,"Unknown":2},"by_warranty":{"Expired":31,">1 year":14,"Unknown":2}},"HẢI PHÒNG 1":{"total":52,"by_status":{"In Use":46,"Outdate":6},"by_type":{"Desktop":34,"Laptop":18},"by_aging":{">3 years":34,"2-3 years":9,"<1 year":3,"1-2 years":3,"Unknown":3},"by_warranty":{"Expired":34,">1 year":6,"<3 months":5,"6-12 months":3,"Unknown":3,"3-6 months":1}},"HẢI PHÒNG 2":{"total":58,"by_status":{"In Use":43,"Liquidated":7,"Broken":6,"In Stock":1,"Outdate":1},"by_type":{"Laptop":31,"Desktop":27},"by_aging":{">3 years":41,"<1 year":11,"1-2 years":4,"2-3 years":1,"Unknown":1},"by_warranty":{"Expired":41,">1 year":16,"Unknown":1}},"HẬU GIANG":{"total":92,"by_status":{"In Use":55,"Outdate":18,"Broken":8,"In Stock":6,"Liquidated":4,"In Maintenance":1},"by_type":{"Desktop":56,"Laptop":36},"by_aging":{"<1 year":31,"Unknown":29,">3 years":28,"1-2 years":2,"2-3 years":2},"by_warranty":{">1 year":34,"Unknown":29,"Expired":28,"6-12 months":1}},"NGHỆ AN":{"total":56,"by_status":{"In Use":43,"Outdate":12,"In Stock":1},"by_type":{"Desktop":31,"Laptop":20,"Workstation":5},"by_aging":{"2-3 years":18,">3 years":16,"Unknown":12,"1-2 years":6,"<1 year":4},"by_warranty":{">1 year":17,"Expired":16,"Unknown":12,"6-12 months":10,"3-6 months":1}},"PBH":{"total":28,"by_status":{"Outdate":28},"by_type":{"Desktop":13,"Laptop":13,"Workstation":2},"by_aging":{">3 years":27,"2-3 years":1},"by_warranty":{"Unknown":28}},"PREMIX":{"total":19,"by_status":{"In Use":18,"Outdate":1},"by_type":{"Laptop":8,"Desktop":6,"Workstation":5},"by_aging":{">3 years":11,"2-3 years":3,"<1 year":2,"Unknown":2,"1-2 years":1},"by_warranty":{"Expired":11,">1 year":3,"3-6 months":3,"Unknown":2}},"PROCONCO BIÊN HÒA":{"total":18,"by_status":{"In Use":8,"Outdate":8,"In Stock":1,"Liquidated":1},"by_type":{"Laptop":12,"Workstation":5,"Desktop":1},"by_aging":{">3 years":6,"Unknown":5,"1-2 years":3,"<1 year":2,"2-3 years":2},"by_warranty":{"Expired":6,">1 year":5,"Unknown":5,"3-6 months":1,"6-12 months":1}},"RESEARCH AND DEVELOPMENT":{"total":10,"by_status":{"Outdate":6,"In Use":4},"by_type":{"Laptop":9,"Desktop":1},"by_aging":{">3 years":9,"1-2 years":1},"by_warranty":{"Expired":9,">1 year":1}},"VĨNH LONG 1":{"total":350,"by_status":{"In Use":255,"Outdate":85,"Broken":6,"Liquidated":3,"Disposed":1},"by_type":{"Laptop":304,"Desktop":37,"Workstation":9},"by_aging":{">3 years":247,"2-3 years":40,"1-2 years":38,"Unknown":13,"<1 year":12},"by_warranty":{"Expired":248,">1 year":69,"3-6 months":13,"Unknown":13,"6-12 months":7}},"VĨNH LONG 2":{"total":44,"by_status":{"In Use":29,"Outdate":13,"In Stock":1,"Liquidated":1},"by_type":{"Desktop":28,"Laptop":16},"by_aging":{">3 years":34,"1-2 years":5,"2-3 years":4,"Unknown":1},"by_warranty":{"Expired":34,">1 year":8,"3-6 months":1,"Unknown":1}},"VĨNH LONG 4":{"total":18,"by_status":{"In Use":17,"Outdate":1},"by_type":{"Desktop":15,"Laptop":3},"by_aging":{">3 years":14,"1-2 years":3,"2-3 years":1},"by_warranty":{"Expired":14,">1 year":4}},"VĨNH PHÚC":{"total":49,"by_status":{"In Use":38,"Liquidated":5,"Broken":3,"Outdate":3},"by_type":{"Desktop":32,"Laptop":17},"by_aging":{">3 years":42,"1-2 years":3,"2-3 years":2,"<1 year":1,"Unknown":1},"by_warranty":{"Expired":42,">1 year":4,"3-6 months":2,"Unknown":1}},"ĐỒNG NAI":{"total":328,"by_status":{"In Use":253,"Outdate":69,"Liquidated":3,"Disposed":1,"IDLE":1,"In Stock":1},"by_type":{"Laptop":291,"Desktop":26,"Workstation":11},"by_aging":{">3 years":187,"2-3 years":51,"1-2 years":45,"<1 year":27,"Unknown":18},"by_warranty":{"Expired":187,">1 year":89,"3-6 months":20,"Unknown":18,"6-12 months":14}}}
+};
+
+// DATE
+const now = new Date();
+const dateStr = now.toLocaleDateString('vi-VN', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+document.getElementById('topbar-date').textContent = dateStr;
+document.getElementById('footer-date').textContent = dateStr;
+
+// COLORS
+const C = { blue:'#4f8ef7', green:'#22c55e', red:'#ef4444', amber:'#f59e0b', purple:'#a855f7', teal:'#14b8a6', orange:'#f97316', pink:'#ec4899', gray:'#8b8fa8' };
+
+function mkChart(id, type, labels, datasets, opts={}) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  return new Chart(ctx, {
+    type, data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' ' + (ctx.parsed.y ?? ctx.parsed ?? ctx.raw) + ' thiết bị' } } },
+      scales: type === 'doughnut' || type === 'pie' ? {} : {
+        x: { grid: { color:'rgba(255,255,255,0.05)' }, ticks: { color:'#8b8fa8', font:{size:11} } },
+        y: { grid: { color:'rgba(255,255,255,0.05)' }, ticks: { color:'#8b8fa8', font:{size:11} } }
+      },
+      ...opts
+    }
+  });
+}
+
+// --- PAGE SWITCH ---
+function switchPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.target.classList.add('active');
+  initPage(name);
+}
+
+const pagesInited = {};
+function initPage(name) {
+  if (pagesInited[name]) return;
+  pagesInited[name] = true;
+
+  if (name === 'overview') initOverview();
+  else if (name === 'status') initStatus();
+  else if (name === 'aging') initAging();
+  else if (name === 'os') initOS();
+  else if (name === 'sites') initSites();
+  else if (name === 'detail') initDetail();
+}
+
+// OVERVIEW
+function initOverview() {
+  mkChart('c_type_donut','doughnut',['Laptop','Desktop','Workstation'],[{
+    data:[1256,605,90], backgroundColor:[C.purple,C.teal,C.orange], borderWidth:0, hoverOffset:4
+  }],{ cutout:'65%' });
+
+  mkChart('c_status_donut','doughnut',['In Use','Outdate','Broken','Khác'],[{
+    data:[1346,526,30,51], backgroundColor:[C.green,C.red,C.amber,C.gray], borderWidth:0, hoverOffset:4
+  }],{ cutout:'65%' });
+
+  const topSites = Object.entries(DATA.location).filter(([k])=>k!=='Unknown').slice(0,10);
+  mkChart('c_top_sites','bar', topSites.map(([k])=>k), [{
+    data: topSites.map(([,v])=>v), backgroundColor: C.blue, borderRadius:4, barPercentage:.65
+  }],{
+    indexAxis:'y',
+    scales:{ x:{grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8b8fa8',font:{size:11}}}, y:{grid:{display:false},ticks:{color:'#8b8fa8',font:{size:11}}} }
+  });
+}
+
+// STATUS
+function initStatus() {
+  const ss = DATA.status;
+  mkChart('c_status_bar','bar',Object.keys(ss),[{
+    data: Object.values(ss),
+    backgroundColor:[C.green,C.red,C.amber,C.gray,C.blue,C.gray,C.gray,C.gray,C.gray],
+    borderRadius:4, barPercentage:.6
+  }]);
+
+  mkChart('c_cross_status','bar',['Laptop','Desktop','Workstation'],[
+    { label:'In Use', data:[889,424,33], backgroundColor:C.green, borderRadius:3 },
+    { label:'Outdate', data:[324,148,54], backgroundColor:C.red, borderRadius:3 },
+    { label:'Khác', data:[43,33,3], backgroundColor:C.gray, borderRadius:3 },
+  ],{ plugins:{legend:{display:false}}, scales:{x:{stacked:true,grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8b8fa8'}},y:{stacked:true,grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8b8fa8'}}} });
+
+  const topSites = Object.entries(DATA.location).filter(([k])=>k!=='Unknown').slice(0,12);
+  const inUseRates = topSites.map(([site, total]) => {
+    const d = DATA.location_detail[site];
+    if (!d) return 0;
+    return Math.round(((d.by_status['In Use'] || 0) / d.total) * 100);
+  });
+  mkChart('c_inuse_rate','bar', topSites.map(([k])=>k), [{
+    data: inUseRates,
+    backgroundColor: inUseRates.map(v => v >= 80 ? C.green : v >= 50 ? C.amber : C.red),
+    borderRadius:4, barPercentage:.6
+  }],{
+    indexAxis:'y',
+    scales:{
+      x:{min:0,max:100,grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8b8fa8',callback:v=>v+'%'}},
+      y:{grid:{display:false},ticks:{color:'#8b8fa8',font:{size:11}}}
+    },
+    plugins:{ tooltip:{ callbacks:{ label: ctx => ' ' + ctx.parsed.x + '% In Use' } } }
+  });
+}
+
+// AGING
+function initAging() {
+  mkChart('c_aging_donut','doughnut',['>3 năm','1-2 năm','2-3 năm','<1 năm','Không rõ'],[{
+    data:[1031,260,178,132,352], backgroundColor:[C.red,C.blue,C.amber,C.green,C.gray], borderWidth:0, hoverOffset:4
+  }],{ cutout:'65%' });
+
+  mkChart('c_warranty_donut','doughnut',['Hết BH','Không rõ','> 1 năm','3-6 tháng','6-12 tháng','< 3 tháng'],[{
+    data:[928,486,429,54,49,7], backgroundColor:[C.red,C.gray,C.green,C.amber,C.orange,C.pink], borderWidth:0, hoverOffset:4
+  }],{ cutout:'65%' });
+
+  mkChart('c_aging_warranty','bar',
+    ['< 1 năm','1-2 năm','2-3 năm','> 3 năm'],
+    [
+      { label:'Aging', data:[132,260,178,1031], backgroundColor:C.blue, borderRadius:4, barPercentage:.4 },
+      { label:'Warranty', data:[7,103,429,928], backgroundColor:C.amber, borderRadius:4, barPercentage:.4 },
+    ],
+    { plugins:{legend:{display:false}} }
+  );
+}
+
+// OS
+function initOS() {
+  mkChart('c_mfr','doughnut',['Dell','HPE','Unknown','Microsoft','Lenovo','Others'],[{
+    data:[1739,127,39,25,15,8],
+    backgroundColor:[C.blue,C.green,C.gray,C.purple,C.teal,C.orange],
+    borderWidth:0, hoverOffset:4
+  }],{ cutout:'65%' });
+
+  mkChart('c_os','bar',['24H2','25H2','23H2','22H2','Unknown','21H2+Cũ'],[{
+    data:[893,418,320,149,145,28],
+    backgroundColor:[C.blue,C.green,C.amber,C.red,C.gray,C.red],
+    borderRadius:4, barPercentage:.6
+  }]);
+}
+
+// SITES TABLE
+function renderSiteTable() {
+  const q = (document.getElementById('site-search')?.value || '').toLowerCase();
+  const sort = document.getElementById('site-sort')?.value || 'total';
+
+  let rows = Object.entries(DATA.location)
+    .filter(([k]) => k !== 'Unknown')
+    .map(([site, total]) => {
+      const d = DATA.location_detail[site] || { total, by_status:{}, by_type:{}, by_aging:{}, by_warranty:{} };
+      const inuse = d.by_status['In Use'] || 0;
+      const outdate = d.by_status['Outdate'] || 0;
+      const broken = d.by_status['Broken'] || 0;
+      const rate = Math.round(inuse / total * 100);
+      return { site, total, inuse, outdate, broken, rate };
+    })
+    .filter(r => r.site.toLowerCase().includes(q));
+
+  const sortFns = { total: (a,b) => b.total-a.total, inuse: (a,b) => b.inuse-a.inuse, outdate: (a,b) => b.outdate-a.outdate, rate: (a,b) => b.rate-a.rate };
+  rows.sort(sortFns[sort] || sortFns.total);
+
+  const tbody = document.getElementById('site-tbody');
+  tbody.innerHTML = rows.map((r, i) => {
+    const badge = r.rate >= 80 ? `<span class="badge badge-green">${r.rate}%</span>` :
+                  r.rate >= 50 ? `<span class="badge badge-amber">${r.rate}%</span>` :
+                  r.rate === 0 ? `<span class="badge badge-red">0%</span>` :
+                  `<span class="badge badge-red">${r.rate}%</span>`;
+    const health = r.rate === 100 ? '<span class="badge badge-green">Tốt</span>' :
+                   r.rate === 0 ? '<span class="badge badge-red">Lỗi thời</span>' :
+                   r.rate >= 70 ? '<span class="badge badge-blue">Bình thường</span>' :
+                   '<span class="badge badge-amber">Cần kiểm tra</span>';
+    const name = q ? r.site.replace(new RegExp(q,'gi'), m => `<mark>${m}</mark>`) : r.site;
+    return `<tr style="cursor:pointer" onclick="goDetail('${r.site}')">
+      <td style="color:var(--muted)">${i+1}</td>
+      <td>${name}</td>
+      <td class="num">${r.total}</td>
+      <td class="num" style="color:#4ade80">${r.inuse}</td>
+      <td class="num" style="color:#f87171">${r.outdate}</td>
+      <td class="num" style="color:#fbbf24">${r.broken}</td>
+      <td class="num">${badge}</td>
+      <td>${health}</td>
+    </tr>`;
+  }).join('');
+}
+
+function initSites() { renderSiteTable(); }
+
+// DETAIL PAGE
+function initDetail() {
+  const sel = document.getElementById('detail-select');
+  const sites = Object.keys(DATA.location_detail).sort();
+  sel.innerHTML = sites.map(s => `<option value="${s}">${s}</option>`).join('');
+  renderDetail();
+}
+
+function goDetail(site) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-detail').classList.add('active');
+  document.querySelectorAll('.nav-tab')[5].classList.add('active');
+
+  if (!pagesInited['detail']) { initDetail(); pagesInited['detail'] = true; }
+  const sel = document.getElementById('detail-select');
+  if (sel) sel.value = site;
+  renderDetail();
+}
+
+function renderDetail() {
+  const site = document.getElementById('detail-select')?.value;
+  if (!site) return;
+  const d = DATA.location_detail[site];
+  if (!d) return;
+
+  const inuse = d.by_status['In Use'] || 0;
+  const outdate = d.by_status['Outdate'] || 0;
+  const broken = d.by_status['Broken'] || 0;
+  const rate = Math.round(inuse / d.total * 100);
+
+  const html = `
+    <div class="kpi-grid" style="margin-bottom:16px">
+      <div class="kpi" style="--kpi-color:#4f8ef7"><div class="kpi-label">Tổng thiết bị</div><div class="kpi-value">${d.total}</div></div>
+      <div class="kpi" style="--kpi-color:#22c55e"><div class="kpi-label">In Use</div><div class="kpi-value">${inuse}</div><div class="kpi-sub"><span class="kpi-badge badge-green">${rate}%</span></div></div>
+      <div class="kpi" style="--kpi-color:#ef4444"><div class="kpi-label">Outdate</div><div class="kpi-value">${outdate}</div></div>
+      <div class="kpi" style="--kpi-color:#f59e0b"><div class="kpi-label">Broken</div><div class="kpi-value">${broken}</div></div>
+    </div>
+    <div class="charts-3">
+      <div class="card">
+        <div class="card-title">Loại thiết bị</div>
+        <div class="chart-wrap" style="height:180px;"><canvas id="d_type"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Trạng thái</div>
+        <div class="chart-wrap" style="height:180px;"><canvas id="d_status"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Aging</div>
+        <div class="chart-wrap" style="height:180px;"><canvas id="d_aging"></canvas></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">Bảo hành</div>
+      <div class="chart-wrap" style="height:160px;"><canvas id="d_warranty"></canvas></div>
+    </div>
+  `;
+  document.getElementById('detail-content').innerHTML = html;
+
+  const typeData = d.by_type;
+  mkChart('d_type','doughnut',Object.keys(typeData),[{ data:Object.values(typeData), backgroundColor:[C.purple,C.teal,C.orange,C.gray], borderWidth:0 }],{cutout:'55%'});
+
+  const stData = d.by_status;
+  const stColors = Object.keys(stData).map(k => k==='In Use'?C.green:k==='Outdate'?C.red:k==='Broken'?C.amber:C.gray);
+  mkChart('d_status','doughnut',Object.keys(stData),[{ data:Object.values(stData), backgroundColor:stColors, borderWidth:0 }],{cutout:'55%'});
+
+  const agData = d.by_aging;
+  const agColors = Object.keys(agData).map(k => k==='>3 years'?C.red:k==='2-3 years'?C.amber:k==='1-2 years'?C.blue:k==='<1 year'?C.green:C.gray);
+  mkChart('d_aging','doughnut',Object.keys(agData),[{ data:Object.values(agData), backgroundColor:agColors, borderWidth:0 }],{cutout:'55%'});
+
+  const wData = d.by_warranty;
+  mkChart('d_warranty','bar',Object.keys(wData),[{
+    data:Object.values(wData),
+    backgroundColor:Object.keys(wData).map(k=>k==='Expired'?C.red:k==='>1 year'?C.green:k==='Unknown'?C.gray:C.amber),
+    borderRadius:4, barPercentage:.5
+  }]);
+}
+
+// INIT
+pagesInited['overview'] = false;
+initPage('overview');
+</script>
+</body>
+</html>
